@@ -83,7 +83,8 @@ async function importFont(name: string, source: string) {
 
 async function removeFont(id: string) {
 	const cur = await storage.get()
-	const { [id]: _, ...rest } = cur.fonts
+	const rest = { ...cur.fonts }
+	delete rest[id]
 	await storage.set({ fonts: rest }, true)
 	await rm(`${pluginStorageDirFor(manifest.id)}/fonts/${id}.ttf`)
 }
