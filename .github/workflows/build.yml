@@ -1,0 +1,53 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build JS bundles
+        run: bun run build
+
+      - name: Package plugin ZIP
+        run: |
+          set -euo pipefail
+          P=plugins/fontes-custom
+          ID=$(jq -r .id $P/manifest.json)
+          VER=$(jq -r .version $P/manifest.json)
+          mkdir -p stage dist
+          cp $P/manifest.json stage/
+          cp $P/build/js/index.js stage/
+          (cd stage && zip -r "../dist/$ID@$VER.zip" manifest.json index.js)
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-zip
+          path: dist/*.zip
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v$VER"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip --clobber
+          else
+            gh release create "$TAG" dist/*.zip --title "$TAG" --notes "Build automático de $ID@$VER"
+          fi
